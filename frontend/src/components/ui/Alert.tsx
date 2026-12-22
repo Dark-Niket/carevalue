@@ -16,20 +16,20 @@ const ALERT_STYLES: Record<
   { container: string; icon: React.ReactNode }
 > = {
   info: {
-    container: 'border-[#B6E6E0] bg-[#F2FBF9] text-[#0B534B]',
-    icon: <Info className="h-5 w-5 shrink-0 text-[#0D9488]" aria-hidden="true" />,
+    container: 'border-[#1f1b16]/10 bg-[#efe9df]/70 text-[#1f1b16]',
+    icon: <Info className="h-4 w-4 shrink-0 text-[#5e554a] mt-0.5" strokeWidth={1.5} aria-hidden="true" />,
   },
   warning: {
-    container: 'border-[#F7D794] bg-[#FFFBEB] text-[#78350F]',
-    icon: <AlertTriangle className="h-5 w-5 shrink-0 text-[#D97706]" aria-hidden="true" />,
+    container: 'border-[#92400e]/20 bg-[#fbf5e6] text-[#78350f]',
+    icon: <AlertTriangle className="h-4 w-4 shrink-0 text-[#92400e] mt-0.5" strokeWidth={1.5} aria-hidden="true" />,
   },
   error: {
-    container: 'border-[#FECACA] bg-[#FEF2F2] text-[#7F1D1D]',
-    icon: <AlertCircle className="h-5 w-5 shrink-0 text-[#DC2626]" aria-hidden="true" />,
+    container: 'border-[#dc2626]/20 bg-[#fef2f2] text-[#7f1d1d]',
+    icon: <AlertCircle className="h-4 w-4 shrink-0 text-[#dc2626] mt-0.5" strokeWidth={1.5} aria-hidden="true" />,
   },
   success: {
-    container: 'border-[#BBF7D0] bg-[#F0FDF4] text-[#14532D]',
-    icon: <CheckCircle2 className="h-5 w-5 shrink-0 text-[#16A34A]" aria-hidden="true" />,
+    container: 'border-[#16a34a]/20 bg-[#eef7f1] text-[#14532d]',
+    icon: <CheckCircle2 className="h-4 w-4 shrink-0 text-[#16a34a] mt-0.5" strokeWidth={1.5} aria-hidden="true" />,
   },
 };
 
@@ -46,10 +46,10 @@ export function Alert({
       role={variant === 'error' ? 'alert' : 'status'}
       className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-start sm:justify-between ${style.container} ${className}`}
     >
-      <div className="flex items-start gap-3">
+      <div className="flex items-start gap-2.5">
         {style.icon}
-        <div className="text-sm leading-relaxed">
-          {title && <p className="font-semibold mb-0.5">{title}</p>}
+        <div className="text-[13px] leading-relaxed text-[#5e554a]">
+          {title && <p className="font-medium text-[#1f1b16] mb-0.5">{title}</p>}
           <div>{children}</div>
         </div>
       </div>

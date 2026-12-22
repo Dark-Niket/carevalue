@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, ArrowRight, Lock, Sparkles, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Lock, Users } from 'lucide-react';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -46,16 +46,16 @@ export function HouseholdSetupPage() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+    <div className="mx-auto max-w-2xl space-y-6 animate-cw-enter">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#C81E6E]">
+          <p className="font-mono-tabular text-xs text-[#7b7266]">
             Step 1 of 4
           </p>
-          <h1 className="text-2xl font-bold text-[#1E1633] sm:text-3xl">
+          <h1 className="mt-1 text-[28px] leading-[1.15] font-medium text-[#1f1b16] sm:text-[32px]">
             Household setup
           </h1>
-          <p className="mt-1 text-sm text-[#5B526B]">
+          <p className="mt-1.5 text-sm text-[#5e554a]">
             Enter basic context for your care plan. No personal identity or
             financial account details are collected.
           </p>
@@ -67,7 +67,6 @@ export function HouseholdSetupPage() {
           onClick={handleLoadSample}
           className="self-start sm:self-auto"
         >
-          <Sparkles className="h-3.5 w-3.5 text-[#C81E6E]" aria-hidden="true" />
           Use sample household
         </Button>
       </div>
@@ -83,10 +82,10 @@ export function HouseholdSetupPage() {
           <div>
             <label
               htmlFor="household-name"
-              className="block text-sm font-semibold text-[#1E1633]"
+              className="block text-sm font-medium text-[#1f1b16]"
             >
               Household display name{' '}
-              <span className="font-normal text-[#5B526B]">(optional)</span>
+              <span className="font-normal text-[#7b7266]">(optional)</span>
             </label>
             <input
               id="household-name"
@@ -95,7 +94,7 @@ export function HouseholdSetupPage() {
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="e.g., Sample household or Family Care Plan"
-              className="mt-1.5 w-full rounded-xl border border-[#D5CCE3] bg-white px-3.5 py-2.5 text-sm text-[#1E1633] placeholder:text-[#988EA8] focus:border-[#3B1F5E] focus:outline-none focus:ring-2 focus:ring-[#3B1F5E]/20"
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#1f1b16]/15 bg-[#fdfbf7] px-3.5 text-sm text-[#1f1b16] placeholder:text-[#7b7266]/70 focus:border-[#3b1f5e] focus:outline-none focus:ring-2 focus:ring-[#3b1f5e]/15"
             />
           </div>
 
@@ -103,13 +102,14 @@ export function HouseholdSetupPage() {
             <div>
               <label
                 htmlFor="household-dependants"
-                className="block text-sm font-semibold text-[#1E1633]"
+                className="block text-sm font-medium text-[#1f1b16]"
               >
                 Number of dependants
               </label>
               <div className="relative mt-1.5">
                 <Users
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7A6F8E]"
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7b7266]"
+                  strokeWidth={1.5}
                   aria-hidden="true"
                 />
                 <input
@@ -125,10 +125,10 @@ export function HouseholdSetupPage() {
                     if (error) setError(null);
                   }}
                   aria-describedby="dependants-help"
-                  className="w-full rounded-xl border border-[#D5CCE3] bg-white py-2.5 pl-10 pr-3.5 text-sm text-[#1E1633] focus:border-[#3B1F5E] focus:outline-none focus:ring-2 focus:ring-[#3B1F5E]/20"
+                  className="font-mono-tabular h-10 w-full rounded-lg border border-[#1f1b16]/15 bg-[#fdfbf7] pl-9 pr-3.5 text-sm text-[#1f1b16] focus:border-[#3b1f5e] focus:outline-none focus:ring-2 focus:ring-[#3b1f5e]/15"
                 />
               </div>
-              <p id="dependants-help" className="mt-1 text-xs text-[#5B526B]">
+              <p id="dependants-help" className="mt-1.5 text-xs text-[#7b7266]">
                 Children, elders, or family members relying on household care.
               </p>
             </div>
@@ -136,7 +136,7 @@ export function HouseholdSetupPage() {
             <div>
               <label
                 htmlFor="household-currency"
-                className="block text-sm font-semibold text-[#1E1633]"
+                className="block text-sm font-medium text-[#1f1b16]"
               >
                 Planning currency
               </label>
@@ -146,9 +146,9 @@ export function HouseholdSetupPage() {
                 readOnly
                 value="INR (₹)"
                 aria-describedby="currency-help"
-                className="mt-1.5 w-full rounded-xl border border-[#E6E0EE] bg-[#F7F4FB] px-3.5 py-2.5 text-sm font-medium text-[#4B3F63]"
+                className="font-mono-tabular mt-1.5 h-10 w-full rounded-lg border border-[#1f1b16]/8 bg-[#efe9df]/70 px-3.5 text-sm font-medium text-[#5e554a]"
               />
-              <p id="currency-help" className="mt-1 text-xs text-[#5B526B]">
+              <p id="currency-help" className="mt-1.5 text-xs text-[#7b7266]">
                 Prototype estimates are displayed in Indian Rupees.
               </p>
             </div>
@@ -157,10 +157,10 @@ export function HouseholdSetupPage() {
           <div>
             <label
               htmlFor="household-notes"
-              className="block text-sm font-semibold text-[#1E1633]"
+              className="block text-sm font-medium text-[#1f1b16]"
             >
               Care context notes{' '}
-              <span className="font-normal text-[#5B526B]">(optional)</span>
+              <span className="font-normal text-[#7b7266]">(optional)</span>
             </label>
             <textarea
               id="household-notes"
@@ -169,12 +169,16 @@ export function HouseholdSetupPage() {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="e.g., School-age child and one senior parent needing daytime assistance."
-              className="mt-1.5 w-full rounded-xl border border-[#D5CCE3] bg-white px-3.5 py-2.5 text-sm text-[#1E1633] placeholder:text-[#988EA8] focus:border-[#3B1F5E] focus:outline-none focus:ring-2 focus:ring-[#3B1F5E]/20"
+              className="mt-1.5 w-full rounded-lg border border-[#1f1b16]/15 bg-[#fdfbf7] px-3.5 py-2.5 text-sm text-[#1f1b16] placeholder:text-[#7b7266]/70 focus:border-[#3b1f5e] focus:outline-none focus:ring-2 focus:ring-[#3b1f5e]/15"
             />
           </div>
 
-          <div className="flex items-start gap-2.5 rounded-xl bg-[#F7F4FB] px-3.5 py-3 text-xs text-[#4B3F63]">
-            <Lock className="h-4 w-4 shrink-0 text-[#0D9488] mt-0.5" aria-hidden="true" />
+          <div className="flex items-start gap-2.5 rounded-lg border border-[#1f1b16]/8 bg-[#efe9df]/55 px-3.5 py-3 text-xs text-[#5e554a]">
+            <Lock
+              className="h-4 w-4 shrink-0 text-[#5e554a] mt-0.5"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
             <p>
               Privacy-first prototype: do not enter Aadhaar, PAN, phone numbers,
               addresses, or medical records.
@@ -186,13 +190,13 @@ export function HouseholdSetupPage() {
               variant="ghost"
               onClick={() => setCurrentStep('landing')}
             >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <ArrowLeft className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
               Back
             </Button>
 
             <Button type="submit" size="lg">
               Continue to Care Mapper
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             </Button>
           </div>
         </form>

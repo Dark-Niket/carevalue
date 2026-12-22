@@ -43,9 +43,9 @@ export function StepperNav() {
   return (
     <nav
       aria-label="Assessment progress"
-      className="no-print border-b border-[#E6E0EE] bg-white"
+      className="no-print border-b border-[#1f1b16]/8 bg-[#fdfbf7]"
     >
-      <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-2 sm:px-6">
         <ol className="flex items-center justify-between gap-1 overflow-x-auto sm:gap-2">
           {STEPS.map((step, index) => {
             const isCurrent = step.id === currentStep;
@@ -59,27 +59,27 @@ export function StepperNav() {
                   disabled={!enabled}
                   onClick={() => enabled && setCurrentStep(step.id)}
                   aria-current={isCurrent ? 'step' : undefined}
-                  className={`group flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B1F5E] sm:px-3 sm:text-sm ${
+                  className={`flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-[13px] transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b1f5e] sm:px-3 ${
                     isCurrent
-                      ? 'bg-[#3B1F5E] text-white shadow-sm'
+                      ? 'bg-[#efe9df] font-medium text-[#1f1b16]'
                       : isCompleted
-                        ? 'bg-[#F3EEF9] text-[#3B1F5E] hover:bg-[#EAE0F6]'
+                        ? 'text-[#1f1b16] hover:bg-[#efe9df]/60'
                         : enabled
-                          ? 'text-[#4B3F63] hover:bg-[#F6F3FA]'
-                          : 'cursor-not-allowed text-[#A59BB5]'
+                          ? 'text-[#5e554a] hover:bg-[#efe9df]/50 hover:text-[#1f1b16]'
+                          : 'cursor-not-allowed text-[#7b7266]/55'
                   }`}
                 >
                   <span
-                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                    className={`font-mono-tabular flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-medium ${
                       isCurrent
-                        ? 'bg-white text-[#3B1F5E]'
+                        ? 'bg-[#3b1f5e] text-[#fdfbf7]'
                         : isCompleted
-                          ? 'bg-[#0D9488] text-white'
-                          : 'bg-[#E6E0EE] text-[#5B526B]'
+                          ? 'bg-[#16a34a]/15 text-[#15803d]'
+                          : 'bg-[#1f1b16]/6 text-[#7b7266]'
                     }`}
                   >
                     {isCompleted ? (
-                      <Check className="h-3 w-3" aria-hidden="true" />
+                      <Check className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
                     ) : (
                       index + 1
                     )}
