@@ -472,6 +472,7 @@ export function BenefitSimulatorPage() {
                     /month.
                   </p>
                 )}
+              </div>
             )}
 
             <Button
