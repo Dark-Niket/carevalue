@@ -15,6 +15,7 @@ import {
 } from './mockApi';
 
 const DEFAULT_API_BASE_URL = 'http://localhost:8000';
+const DEFAULT_TIMEOUT_MS = 10000;
 
 export function getApiBaseUrl(): string {
   return import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL;
@@ -34,24 +35,52 @@ export class ApiClientError extends Error {
 
 async function requestJson<T>(
   path: string,
-  options?: RequestInit,
+  options?: RequestInit & { timeoutMs?: number },
 ): Promise<T> {
   const url = `${getApiBaseUrl()}${path}`;
+  const controller = new AbortController();
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  let timedOut = false;
+
+  const externalSignal = options?.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
   let response: Response;
   try {
     response = await fetch(url, {
       ...options,
+      signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
         ...(options?.headers ?? {}),
       },
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError' && !timedOut) {
+      throw err;
+    }
     throw new ApiClientError(
-      'Unable to reach the CareWeave calculation server. Check that the backend is running or switch to demo mode.',
+      timedOut
+        ? 'The CareWeave calculation server took too long to respond. Check that the backend is running or switch to demo mode.'
+        : 'Unable to reach the CareWeave calculation server. Check that the backend is running or switch to demo mode.',
       undefined,
       true,
     );
+  } finally {
+    clearTimeout(timeoutId);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
   }
 
   if (!response.ok) {
@@ -72,6 +101,7 @@ async function requestJson<T>(
 
 export interface ApiClientOptions {
   useMock: boolean;
+  signal?: AbortSignal;
 }
 
 export async function checkHealth(
@@ -80,7 +110,10 @@ export async function checkHealth(
   if (options.useMock) {
     return mockGetHealth();
   }
-  return requestJson<HealthResponse>('/health', { method: 'GET' });
+  return requestJson<HealthResponse>('/health', {
+    method: 'GET',
+    signal: options.signal,
+  });
 }
 
 export async function fetchRates(
@@ -89,7 +122,10 @@ export async function fetchRates(
   if (options.useMock) {
     return mockGetRates();
   }
-  return requestJson<RatesResponse>('/api/v1/rates', { method: 'GET' });
+  return requestJson<RatesResponse>('/api/v1/rates', {
+    method: 'GET',
+    signal: options.signal,
+  });
 }
 
 export async function calculateReplacementCosts(
@@ -102,6 +138,7 @@ export async function calculateReplacementCosts(
   return requestJson<CalculateResponse>('/api/v1/calculate', {
     method: 'POST',
     body: JSON.stringify(payload),
+    signal: options.signal,
   });
 }
 
@@ -115,5 +152,6 @@ export async function simulateBenefitScenario(
   return requestJson<BenefitScenarioResponse>('/api/v1/benefit-scenarios', {
     method: 'POST',
     body: JSON.stringify(payload),
+    signal: options.signal,
   });
 }

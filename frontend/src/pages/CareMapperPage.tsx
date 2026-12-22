@@ -1,12 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Clock,
   Edit3,
-  Info,
   Plus,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { Alert } from '../components/ui/Alert';
@@ -39,10 +37,13 @@ export function CareMapperPage() {
     setCurrentStep,
   } = useCareWeave();
 
-  const getSuggestedRate = (cat: CareCategory): number => {
-    const found = rates.find((r) => r.category === cat);
-    return found ? found.rate_per_hour : 100;
-  };
+  const getSuggestedRate = useCallback(
+    (cat: CareCategory): number => {
+      const found = rates.find((r) => r.category === cat);
+      return found ? found.rate_per_hour : 100;
+    },
+    [rates],
+  );
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [category, setCategory] = useState<CareCategory>('childcare');
@@ -51,8 +52,15 @@ export function CareMapperPage() {
   const [rateInput, setRateInput] = useState<string>(
     String(getSuggestedRate('childcare')),
   );
+  const [rateEdited, setRateEdited] = useState<boolean>(false);
   const [notes, setNotes] = useState<string>('');
   const [errors, setErrors] = useState<ActivityFormErrors>({});
+
+  useEffect(() => {
+    if (!editingId && !rateEdited) {
+      setRateInput(String(getSuggestedRate(category)));
+    }
+  }, [category, editingId, getSuggestedRate, rateEdited]);
 
   const totalHoursPerDay = useMemo(
     () => activities.reduce((sum, item) => sum + item.hours_per_day, 0),
@@ -63,6 +71,7 @@ export function CareMapperPage() {
     setCategory(nextCategory);
     if (!editingId) {
       setRateInput(String(getSuggestedRate(nextCategory)));
+      setRateEdited(false);
     }
   };
 
@@ -72,6 +81,7 @@ export function CareMapperPage() {
     setLabel('');
     setHoursInput('2');
     setRateInput(String(getSuggestedRate('childcare')));
+    setRateEdited(false);
     setNotes('');
     setErrors({});
   };
@@ -82,6 +92,7 @@ export function CareMapperPage() {
     setLabel(activity.label);
     setHoursInput(String(activity.hours_per_day));
     setRateInput(String(activity.rate_per_hour));
+    setRateEdited(true);
     setNotes(activity.notes ?? '');
     setErrors({});
   };
@@ -169,21 +180,25 @@ export function CareMapperPage() {
 
   const handleUseDemoAndRetry = async () => {
     setUseMockApi(true);
+    const result = await runCalculation({ useMock: true });
+    if (result) {
+      setCurrentStep('dashboard');
+    }
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-cw-enter">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#C81E6E]">
+          <p className="font-mono-tabular text-xs text-[#7b7266]">
             Step 2 of 4
           </p>
-          <h1 className="text-2xl font-bold text-[#1E1633] sm:text-3xl">
+          <h1 className="mt-1 text-[28px] leading-[1.15] font-medium text-[#1f1b16] sm:text-[32px]">
             Care Mapper
           </h1>
-          <p className="mt-1 text-sm text-[#5B526B]">
+          <p className="mt-1.5 text-sm text-[#5e554a]">
             Add the daily care activities for{' '}
-            <span className="font-semibold text-[#1E1633]">
+            <span className="font-medium text-[#1f1b16]">
               {household.display_name || 'your household'}
             </span>{' '}
             ({household.dependants}{' '}
@@ -192,7 +207,6 @@ export function CareMapperPage() {
         </div>
 
         <Button variant="outline" size="sm" onClick={loadSampleHousehold}>
-          <Sparkles className="h-3.5 w-3.5 text-[#C81E6E]" aria-hidden="true" />
           Load sample care plan
         </Button>
       </div>
@@ -226,7 +240,7 @@ export function CareMapperPage() {
         {/* Left column: Add / Edit form */}
         <Card className="lg:col-span-5 h-fit" padding="md">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-bold text-[#1E1633]">
+            <h2 className="text-base font-medium text-[#1f1b16]">
               {editingId ? 'Edit care activity' : 'Add care activity'}
             </h2>
             {editingId && (
@@ -240,7 +254,7 @@ export function CareMapperPage() {
             <div>
               <label
                 htmlFor="activity-category"
-                className="block text-sm font-semibold text-[#1E1633]"
+                className="block text-sm font-medium text-[#1f1b16]"
               >
                 Care category
               </label>
@@ -250,7 +264,7 @@ export function CareMapperPage() {
                 onChange={(e) =>
                   handleCategoryChange(e.target.value as CareCategory)
                 }
-                className="mt-1.5 w-full rounded-xl border border-[#D5CCE3] bg-white px-3.5 py-2.5 text-sm text-[#1E1633] focus:border-[#3B1F5E] focus:outline-none focus:ring-2 focus:ring-[#3B1F5E]/20"
+                className="mt-1.5 h-10 w-full rounded-lg border border-[#1f1b16]/15 bg-[#fdfbf7] px-3 text-sm text-[#1f1b16] focus:border-[#3b1f5e] focus:outline-none focus:ring-2 focus:ring-[#3b1f5e]/15"
               >
                 {CARE_CATEGORY_LIST.map((cat) => (
                   <option key={cat.value} value={cat.value}>
@@ -263,10 +277,10 @@ export function CareMapperPage() {
             <div>
               <label
                 htmlFor="activity-label"
-                className="block text-sm font-semibold text-[#1E1633]"
+                className="block text-sm font-medium text-[#1f1b16]"
               >
                 Activity description{' '}
-                <span className="font-normal text-[#5B526B]">(optional)</span>
+                <span className="font-normal text-[#7b7266]">(optional)</span>
               </label>
               <input
                 id="activity-label"
@@ -275,7 +289,7 @@ export function CareMapperPage() {
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
                 placeholder={`Default: ${CARE_CATEGORIES[category].defaultLabel}`}
-                className="mt-1.5 w-full rounded-xl border border-[#D5CCE3] bg-white px-3.5 py-2.5 text-sm text-[#1E1633] placeholder:text-[#988EA8] focus:border-[#3B1F5E] focus:outline-none focus:ring-2 focus:ring-[#3B1F5E]/20"
+                className="mt-1.5 h-10 w-full rounded-lg border border-[#1f1b16]/15 bg-[#fdfbf7] px-3.5 text-sm text-[#1f1b16] placeholder:text-[#7b7266]/70 focus:border-[#3b1f5e] focus:outline-none focus:ring-2 focus:ring-[#3b1f5e]/15"
               />
             </div>
 
@@ -283,7 +297,7 @@ export function CareMapperPage() {
               <div>
                 <label
                   htmlFor="activity-hours"
-                  className="block text-sm font-semibold text-[#1E1633]"
+                  className="block text-sm font-medium text-[#1f1b16]"
                 >
                   Hours per day
                 </label>
@@ -301,14 +315,14 @@ export function CareMapperPage() {
                   }}
                   aria-invalid={Boolean(errors.hours)}
                   aria-describedby={errors.hours ? 'hours-error' : undefined}
-                  className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm text-[#1E1633] focus:outline-none focus:ring-2 ${
+                  className={`font-mono-tabular mt-1.5 h-10 w-full rounded-lg border px-3.5 text-sm text-[#1f1b16] focus:outline-none focus:ring-2 ${
                     errors.hours
-                      ? 'border-[#DC2626] bg-[#FEF2F2] focus:ring-[#DC2626]/20'
-                      : 'border-[#D5CCE3] bg-white focus:border-[#3B1F5E] focus:ring-[#3B1F5E]/20'
+                      ? 'border-[#dc2626] bg-[#fef2f2] focus:ring-[#dc2626]/20'
+                      : 'border-[#1f1b16]/15 bg-[#fdfbf7] focus:border-[#3b1f5e] focus:ring-[#3b1f5e]/15'
                   }`}
                 />
                 {errors.hours && (
-                  <p id="hours-error" className="mt-1 text-xs text-[#DC2626]">
+                  <p id="hours-error" className="mt-1 text-xs text-[#dc2626]">
                     {errors.hours}
                   </p>
                 )}
@@ -317,7 +331,7 @@ export function CareMapperPage() {
               <div>
                 <label
                   htmlFor="activity-rate"
-                  className="block text-sm font-semibold text-[#1E1633]"
+                  className="block text-sm font-medium text-[#1f1b16]"
                 >
                   Hourly rate (₹)
                 </label>
@@ -330,22 +344,23 @@ export function CareMapperPage() {
                   value={rateInput}
                   onChange={(e) => {
                     setRateInput(e.target.value);
+                    setRateEdited(true);
                     if (errors.rate) setErrors({ ...errors, rate: undefined });
                   }}
                   aria-invalid={Boolean(errors.rate)}
                   aria-describedby={errors.rate ? 'rate-error' : 'rate-help'}
-                  className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm text-[#1E1633] focus:outline-none focus:ring-2 ${
+                  className={`font-mono-tabular mt-1.5 h-10 w-full rounded-lg border px-3.5 text-sm text-[#1f1b16] focus:outline-none focus:ring-2 ${
                     errors.rate
-                      ? 'border-[#DC2626] bg-[#FEF2F2] focus:ring-[#DC2626]/20'
-                      : 'border-[#D5CCE3] bg-white focus:border-[#3B1F5E] focus:ring-[#3B1F5E]/20'
+                      ? 'border-[#dc2626] bg-[#fef2f2] focus:ring-[#dc2626]/20'
+                      : 'border-[#1f1b16]/15 bg-[#fdfbf7] focus:border-[#3b1f5e] focus:ring-[#3b1f5e]/15'
                   }`}
                 />
                 {errors.rate ? (
-                  <p id="rate-error" className="mt-1 text-xs text-[#DC2626]">
+                  <p id="rate-error" className="mt-1 text-xs text-[#dc2626]">
                     {errors.rate}
                   </p>
                 ) : (
-                  <p id="rate-help" className="mt-1 text-[11px] text-[#5B526B]">
+                  <p id="rate-help" className="mt-1 text-xs text-[#7b7266]">
                     Starter rate: ₹{getSuggestedRate(category)}/hr (editable)
                   </p>
                 )}
@@ -355,10 +370,10 @@ export function CareMapperPage() {
             <div>
               <label
                 htmlFor="activity-notes"
-                className="block text-sm font-semibold text-[#1E1633]"
+                className="block text-sm font-medium text-[#1f1b16]"
               >
                 Notes{' '}
-                <span className="font-normal text-[#5B526B]">(optional)</span>
+                <span className="font-normal text-[#7b7266]">(optional)</span>
               </label>
               <input
                 id="activity-notes"
@@ -367,16 +382,16 @@ export function CareMapperPage() {
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="e.g., School drop-off and homework help"
-                className="mt-1.5 w-full rounded-xl border border-[#D5CCE3] bg-white px-3.5 py-2.5 text-sm text-[#1E1633] placeholder:text-[#988EA8] focus:border-[#3B1F5E] focus:outline-none focus:ring-2 focus:ring-[#3B1F5E]/20"
+                className="mt-1.5 h-10 w-full rounded-lg border border-[#1f1b16]/15 bg-[#fdfbf7] px-3.5 text-sm text-[#1f1b16] placeholder:text-[#7b7266]/70 focus:border-[#3b1f5e] focus:outline-none focus:ring-2 focus:ring-[#3b1f5e]/15"
               />
             </div>
 
             <Button type="submit" className="w-full" variant="secondary">
-              <Plus className="h-4 w-4" aria-hidden="true" />
+              <Plus className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
               {editingId ? 'Save activity changes' : 'Add activity to care plan'}
             </Button>
 
-            <p className="text-[11px] leading-relaxed text-[#5B526B]">
+            <p className="text-xs leading-relaxed text-[#7b7266]">
               {ratesDisclaimer} You can adjust any hourly rate to match local
               assumptions.
             </p>
@@ -386,55 +401,54 @@ export function CareMapperPage() {
         {/* Right column: Activities list & summary */}
         <div className="space-y-4 lg:col-span-7">
           <Card padding="md">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E0EE] pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1f1b16]/8 pb-4">
               <div>
-                <h2 className="text-lg font-bold text-[#1E1633]">
+                <h2 className="text-base font-medium text-[#1f1b16]">
                   Household care activities ({activities.length})
                 </h2>
-                <p className="text-xs text-[#5B526B]">
+                <p className="text-xs text-[#7b7266]">
                   Review hours and replacement-rate assumptions before calculating.
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 rounded-xl bg-[#F3EEF9] px-3.5 py-2 text-xs font-semibold text-[#3B1F5E]">
-                <Clock className="h-4 w-4" aria-hidden="true" />
+              <div className="font-mono-tabular flex items-center gap-2 rounded-lg border border-[#1f1b16]/8 bg-[#efe9df] px-3 py-1.5 text-xs font-medium text-[#1f1b16]">
+                <Clock className="h-3.5 w-3.5 text-[#5e554a]" strokeWidth={1.5} aria-hidden="true" />
                 <span>Total: {formatHours(totalHoursPerDay)}</span>
               </div>
             </div>
 
             {activities.length === 0 ? (
               <div className="py-10 text-center space-y-4">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F3EEF9] text-[#3B1F5E]">
-                  <Clock className="h-6 w-6" aria-hidden="true" />
+                <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl border border-[#1f1b16]/8 bg-[#efe9df] text-[#5e554a]">
+                  <Clock className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-base font-semibold text-[#1E1633]">
+                  <h3 className="text-sm font-medium text-[#1f1b16]">
                     No care activities added yet
                   </h3>
-                  <p className="mx-auto max-w-md text-sm text-[#5B526B]">
+                  <p className="mx-auto max-w-md text-[13px] text-[#5e554a]">
                     Use the form on the left to add childcare, eldercare,
                     household, or practical support tasks—or load the sample
                     household to see a worked example.
                   </p>
                 </div>
                 <Button variant="outline" onClick={loadSampleHousehold}>
-                  <Sparkles className="h-4 w-4 text-[#C81E6E]" aria-hidden="true" />
                   Load sample care plan
                 </Button>
               </div>
             ) : (
-              <ul className="divide-y divide-[#E6E0EE]">
+              <ul className="divide-y divide-[#1f1b16]/8">
                 {activities.map((activity) => (
                   <li
                     key={activity.id}
                     className={`flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between ${
-                      editingId === activity.id ? 'bg-[#FAF7FD] -mx-2 px-2 rounded-xl' : ''
+                      editingId === activity.id ? 'bg-[#efe9df]/60 -mx-2 px-2 rounded-lg' : ''
                     }`}
                   >
                     <div className="space-y-1.5 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <CategoryBadge category={activity.category} />
-                        <span className="font-semibold text-[#1E1633] truncate">
+                        <span className="font-medium text-[#1f1b16] truncate">
                           {activity.label}
                         </span>
                         <Badge variant="neutral">
@@ -444,12 +458,12 @@ export function CareMapperPage() {
                         </Badge>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5B526B]">
+                      <div className="font-mono-tabular flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5e554a]">
                         <span>{formatHours(activity.hours_per_day)}</span>
                         <span>Rate: {formatINR(activity.rate_per_hour)}/hr</span>
                         {activity.notes && (
-                          <span className="truncate max-w-xs" title={activity.notes}>
-                            Note: {activity.notes}
+                          <span className="font-sans truncate max-w-xs text-[#7b7266]" title={activity.notes}>
+                            {activity.notes}
                           </span>
                         )}
                       </div>
@@ -462,7 +476,7 @@ export function CareMapperPage() {
                         onClick={() => startEdit(activity)}
                         aria-label={`Edit ${activity.label}`}
                       >
-                        <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Edit3 className="h-3.5 w-3.5 text-[#5e554a]" strokeWidth={1.5} aria-hidden="true" />
                         Edit
                       </Button>
                       <Button
@@ -471,7 +485,7 @@ export function CareMapperPage() {
                         onClick={() => handleDelete(activity.id)}
                         aria-label={`Remove ${activity.label}`}
                       >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                         Remove
                       </Button>
                     </div>
@@ -482,14 +496,14 @@ export function CareMapperPage() {
           </Card>
 
           <Alert variant="info">
-            <div className="flex items-start gap-2">
-              <Info className="h-4 w-4 shrink-0 mt-0.5 hidden" aria-hidden="true" />
-              <span>
-                Activity hours represent <strong>replacement-service hours</strong>{' '}
-                and may overlap (for example, supervising children while cooking).
-                Total hours may exceed 24 when multiple services are mapped.
-              </span>
-            </div>
+            <span>
+              Activity hours represent{' '}
+              <span className="font-medium text-[#1f1b16]">
+                replacement-service hours
+              </span>{' '}
+              and may overlap (for example, supervising children while cooking).
+              Total hours may exceed 24 when multiple services are mapped.
+            </span>
           </Alert>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -497,7 +511,7 @@ export function CareMapperPage() {
               variant="ghost"
               onClick={() => setCurrentStep('household')}
             >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <ArrowLeft className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
               Back to household
             </Button>
 
@@ -508,7 +522,7 @@ export function CareMapperPage() {
               onClick={handleCalculate}
             >
               Calculate replacement cost
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             </Button>
           </div>
         </div>

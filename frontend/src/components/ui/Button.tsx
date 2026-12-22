@@ -11,21 +11,21 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-[#3B1F5E] text-white hover:bg-[#2D164A] focus-visible:ring-[#3B1F5E] shadow-sm',
+    'bg-[#3b1f5e] text-[#fdfbf7] hover:bg-[#2d164a] focus-visible:ring-[#3b1f5e]',
   secondary:
-    'bg-[#C81E6E] text-white hover:bg-[#A8165B] focus-visible:ring-[#C81E6E] shadow-sm',
+    'bg-[#1f1b16] text-[#fdfbf7] hover:bg-[#332d25] focus-visible:ring-[#1f1b16]',
   outline:
-    'border border-[#D5CCE3] bg-white text-[#1E1633] hover:bg-[#F6F3FA] focus-visible:ring-[#3B1F5E]',
+    'border border-[#1f1b16]/15 bg-[#fdfbf7] text-[#1f1b16] hover:bg-[#efe9df] focus-visible:ring-[#3b1f5e]',
   ghost:
-    'bg-transparent text-[#4B3F63] hover:bg-[#F1ECF8] focus-visible:ring-[#3B1F5E]',
+    'bg-transparent text-[#5e554a] hover:bg-[#efe9df] hover:text-[#1f1b16] focus-visible:ring-[#3b1f5e]',
   danger:
-    'border border-[#F5C2D1] bg-[#FFF5F7] text-[#B91C1C] hover:bg-[#FFE4EA] focus-visible:ring-[#B91C1C]',
+    'border border-[#dc2626]/25 bg-[#fef2f2] text-[#b91c1c] hover:bg-[#fee2e2] focus-visible:ring-[#dc2626]',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: 'px-3 py-1.5 text-sm rounded-lg',
-  md: 'px-4 py-2.5 text-sm rounded-xl',
-  lg: 'px-6 py-3 text-base rounded-xl',
+  sm: 'h-8 px-3 text-[13px] rounded-lg',
+  md: 'h-10 px-4 text-[14px] rounded-lg',
+  lg: 'h-11 px-5 text-[15px] rounded-[10px]',
 };
 
 export function Button({
@@ -42,7 +42,7 @@ export function Button({
     <button
       type={type}
       disabled={disabled || isLoading}
-      className={`inline-flex items-center justify-center gap-2 font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 font-medium transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f7f4ee] disabled:cursor-not-allowed disabled:opacity-50 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...props}
     >
       {isLoading && (

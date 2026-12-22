@@ -1,36 +1,83 @@
 @import "tailwindcss";
 
 @theme {
-  --color-cw-purple: #3B1F5E;
-  --color-cw-purple-dark: #271242;
-  --color-cw-purple-soft: #F3EEF9;
-  --color-cw-magenta: #C81E6E;
-  --color-cw-magenta-soft: #FCECF3;
-  --color-cw-teal: #0D9488;
-  --color-cw-teal-soft: #E8F7F5;
-  --color-cw-amber: #D97706;
-  --color-cw-amber-soft: #FEF5E4;
-  --color-cw-bg: #FAF8FC;
-  --color-cw-surface: #FFFFFF;
-  --color-cw-ink: #1E1633;
-  --color-cw-muted: #5B526B;
-  --color-cw-border: #E6E0EE;
+  /* Warm paper neutral ramp */
+  --color-cw-bg: #f7f4ee;
+  --color-cw-surface: #fdfbf7;
+  --color-cw-raised: #efe9df;
+  --color-cw-ink: #1f1b16;
+  --color-cw-secondary: #5e554a;
+  --color-cw-muted: #7b7266;
+  --color-cw-border: rgba(31, 27, 22, 0.08);
+  --color-cw-border-strong: rgba(31, 27, 22, 0.14);
 
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  /* Single institutional accent & semantic tones */
+  --color-cw-accent: #3b1f5e;
+  --color-cw-accent-hover: #2d164a;
+  --color-cw-accent-soft: #f0ebf5;
+  --color-cw-positive: #16a34a;
+  --color-cw-positive-ink: #15803d;
+  --color-cw-positive-soft: #eef7f1;
+  --color-cw-negative: #dc2626;
+  --color-cw-negative-soft: #fef2f2;
+  --color-cw-warning-ink: #92400e;
+  --color-cw-warning-soft: #fbf5e6;
+
+  /* Typography */
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Newsreader', Georgia, serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Motion */
+  --ease-cw: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
-  body {
+  html {
     font-family: var(--font-sans);
     background-color: var(--color-cw-bg);
     color: var(--color-cw-ink);
   }
 
-  h1, h2, h3, h4 {
-    font-family: var(--font-display);
-    letter-spacing: -0.015em;
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-cw-bg);
+    color: var(--color-cw-ink);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-sans);
+    font-weight: 500;
+  }
+}
+
+.font-display-serif {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes cw-fade-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-cw-enter {
+  animation: cw-fade-rise 380ms var(--ease-cw) both;
 }
 
 @media print {

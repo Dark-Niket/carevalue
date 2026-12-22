@@ -1,9 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  CalendarClock,
-  Info,
   RefreshCw,
 } from 'lucide-react';
 import {
@@ -50,22 +48,39 @@ export function BenefitSimulatorPage() {
   const [horizonMonths, setHorizonMonths] = useState<number>(6);
 
   const [amountError, setAmountError] = useState<string | null>(null);
+  const [supportError, setSupportError] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
   const [isNetworkErr, setIsNetworkErr] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [comparisonResults, setComparisonResults] = useState<
     BenefitScenarioResponse[]
   >([]);
+  const scenarioAbortRef = useRef<AbortController | null>(null);
+  const scenarioSeqRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (monthlyCost > 0) {
+      setMonthlySupportInput(String(Math.round(monthlyCost)));
+    }
+  }, [monthlyCost]);
 
   const runScenarios = useCallback(
     async (
       customAmount: number,
       style: PaymentStyle,
       monthlySupportVal?: number,
+      options?: { useMock?: boolean },
     ) => {
+      scenarioAbortRef.current?.abort();
+      const controller = new AbortController();
+      scenarioAbortRef.current = controller;
+      const seq = ++scenarioSeqRef.current;
+
       setIsLoading(true);
       setApiError(null);
       setIsNetworkErr(false);
+
+      const effectiveUseMock = options?.useMock ?? useMockApi;
 
       try {
         const mainResult = await simulateBenefitScenario(
@@ -76,7 +91,7 @@ export function BenefitSimulatorPage() {
             monthly_support_amount:
               style === 'monthly_support' ? monthlySupportVal : undefined,
           },
-          { useMock: useMockApi },
+          { useMock: effectiveUseMock, signal: controller.signal },
         );
 
         const uniqueComparisonAmounts = Array.from(
@@ -93,14 +108,23 @@ export function BenefitSimulatorPage() {
                 monthly_support_amount:
                   style === 'monthly_support' ? monthlySupportVal : undefined,
               },
-              { useMock: useMockApi },
+              { useMock: effectiveUseMock, signal: controller.signal },
             ),
           ),
         );
 
+        if (seq !== scenarioSeqRef.current) {
+          return;
+        }
         setSelectedScenario(mainResult);
         setComparisonResults(comparisons);
       } catch (err) {
+        if (
+          seq !== scenarioSeqRef.current ||
+          (err instanceof DOMException && err.name === 'AbortError')
+        ) {
+          return;
+        }
         if (err instanceof ApiClientError) {
           setApiError(err.message);
           setIsNetworkErr(err.isNetworkError);
@@ -110,7 +134,9 @@ export function BenefitSimulatorPage() {
           setApiError('Unable to simulate benefit scenarios.');
         }
       } finally {
-        setIsLoading(false);
+        if (seq === scenarioSeqRef.current) {
+          setIsLoading(false);
+        }
       }
     },
     [monthlyCost, setSelectedScenario, useMockApi],
@@ -121,38 +147,63 @@ export function BenefitSimulatorPage() {
     if (Number.isFinite(initialAmt) && initialAmt > 0) {
       runScenarios(initialAmt, paymentStyle, Number(monthlySupportInput));
     }
+    return () => {
+      scenarioAbortRef.current?.abort();
+    };
     // Run on mount or when monthlyCost / API mode changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [monthlyCost, useMockApi]);
 
+  const validateInputs = (
+    amountVal: number,
+    style: PaymentStyle,
+    supportVal: number,
+  ): boolean => {
+    let valid = true;
+    if (!Number.isFinite(amountVal) || amountVal <= 0) {
+      setAmountError('Please enter a hypothetical benefit amount greater than ₹0.');
+      valid = false;
+    } else {
+      setAmountError(null);
+    }
+
+    if (style === 'monthly_support') {
+      if (!Number.isFinite(supportVal) || supportVal <= 0) {
+        setSupportError('Monthly support amount must be greater than ₹0.');
+        valid = false;
+      } else {
+        setSupportError(null);
+      }
+    } else {
+      setSupportError(null);
+    }
+    return valid;
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const parsedAmount = Number(benefitAmountInput);
-    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-      setAmountError('Please enter a hypothetical benefit amount greater than ₹0.');
+    const parsedSupport = Number(monthlySupportInput);
+    if (!validateInputs(parsedAmount, paymentStyle, parsedSupport)) {
       return;
     }
-
-    let parsedSupport: number | undefined;
-    if (paymentStyle === 'monthly_support') {
-      parsedSupport = Number(monthlySupportInput);
-      if (!Number.isFinite(parsedSupport) || parsedSupport <= 0) {
-        setAmountError('Monthly support amount must be greater than ₹0.');
-        return;
-      }
-    }
-
-    setAmountError(null);
-    runScenarios(parsedAmount, paymentStyle, parsedSupport);
+    runScenarios(
+      parsedAmount,
+      paymentStyle,
+      paymentStyle === 'monthly_support' ? parsedSupport : undefined,
+    );
   };
 
   const handleQuickAmount = (amt: number) => {
     setBenefitAmountInput(String(amt));
-    setAmountError(null);
+    const parsedSupport = Number(monthlySupportInput);
+    if (!validateInputs(amt, paymentStyle, parsedSupport)) {
+      return;
+    }
     runScenarios(
       amt,
       paymentStyle,
-      paymentStyle === 'monthly_support' ? Number(monthlySupportInput) : undefined,
+      paymentStyle === 'monthly_support' ? parsedSupport : undefined,
     );
   };
 
@@ -178,21 +229,21 @@ export function BenefitSimulatorPage() {
   }));
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+    <div className="space-y-6 animate-cw-enter">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#C81E6E]">
+          <p className="font-mono-tabular text-xs text-[#7b7266]">
             Step 4 of 4
           </p>
-          <h1 className="text-2xl font-bold text-[#1E1633] sm:text-3xl">
+          <h1 className="mt-1 text-[28px] leading-[1.15] font-medium text-[#1f1b16] sm:text-[32px]">
             Benefit design simulator
           </h1>
-          <p className="mt-1 text-sm text-[#5B526B]">
+          <p className="mt-1.5 text-sm text-[#5e554a]">
             Explore how hypothetical benefit amounts compare against your
             estimated monthly replacement cost of{' '}
-            <strong className="text-[#1E1633]">
+            <span className="font-mono-tabular font-medium text-[#1f1b16]">
               {formatINR(monthlyCost)}/month
-            </strong>
+            </span>
             .
           </p>
         </div>
@@ -210,7 +261,15 @@ export function BenefitSimulatorPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => setUseMockApi(true)}
+                  onClick={() => {
+                    setUseMockApi(true);
+                    runScenarios(
+                      Number(benefitAmountInput) || 500000,
+                      paymentStyle,
+                      Number(monthlySupportInput),
+                      { useMock: true },
+                    );
+                  }}
                 >
                   Switch to Demo API
                 </Button>
@@ -226,7 +285,7 @@ export function BenefitSimulatorPage() {
                   )
                 }
               >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                 Retry
               </Button>
             </div>
@@ -240,10 +299,10 @@ export function BenefitSimulatorPage() {
         {/* Controls */}
         <Card className="lg:col-span-5 h-fit space-y-5">
           <div>
-            <h2 className="text-lg font-bold text-[#1E1633]">
+            <h2 className="text-base font-medium text-[#1f1b16]">
               Configure hypothetical scenario
             </h2>
-            <p className="text-xs text-[#5B526B]">
+            <p className="mt-1 text-xs text-[#7b7266]">
               Example amounts are illustrative only, not recommended or approved
               cover.
             </p>
@@ -251,7 +310,7 @@ export function BenefitSimulatorPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div>
-              <span className="block text-xs font-semibold uppercase tracking-wide text-[#5B526B] mb-2">
+              <span className="block text-xs font-medium text-[#5e554a] mb-2">
                 Illustrative example amounts
               </span>
               <div className="flex flex-wrap gap-2">
@@ -262,10 +321,10 @@ export function BenefitSimulatorPage() {
                       key={amt}
                       type="button"
                       onClick={() => handleQuickAmount(amt)}
-                      className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      className={`font-mono-tabular rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
                         isActive
-                          ? 'border-[#3B1F5E] bg-[#3B1F5E] text-white'
-                          : 'border-[#D5CCE3] bg-white text-[#1E1633] hover:bg-[#F3EEF9]'
+                          ? 'border-[#3b1f5e] bg-[#3b1f5e] text-[#fdfbf7]'
+                          : 'border-[#1f1b16]/15 bg-[#fdfbf7] text-[#1f1b16] hover:bg-[#efe9df]'
                       }`}
                     >
                       {formatINR(amt)}
@@ -278,7 +337,7 @@ export function BenefitSimulatorPage() {
             <div>
               <label
                 htmlFor="benefit-amount"
-                className="block text-sm font-semibold text-[#1E1633]"
+                className="block text-sm font-medium text-[#1f1b16]"
               >
                 Hypothetical benefit amount (₹)
               </label>
@@ -292,15 +351,23 @@ export function BenefitSimulatorPage() {
                   setBenefitAmountInput(e.target.value);
                   if (amountError) setAmountError(null);
                 }}
-                className="mt-1.5 w-full rounded-xl border border-[#D5CCE3] bg-white px-3.5 py-2.5 text-sm text-[#1E1633] focus:border-[#3B1F5E] focus:outline-none focus:ring-2 focus:ring-[#3B1F5E]/20"
+                aria-invalid={Boolean(amountError)}
+                aria-describedby={amountError ? 'benefit-amount-error' : undefined}
+                className={`font-mono-tabular mt-1.5 h-10 w-full rounded-lg border px-3.5 text-sm text-[#1f1b16] focus:outline-none focus:ring-2 ${
+                  amountError
+                    ? 'border-[#dc2626] bg-[#fef2f2] focus:ring-[#dc2626]/20'
+                    : 'border-[#1f1b16]/15 bg-[#fdfbf7] focus:border-[#3b1f5e] focus:ring-[#3b1f5e]/15'
+                }`}
               />
               {amountError && (
-                <p className="mt-1 text-xs text-[#DC2626]">{amountError}</p>
+                <p id="benefit-amount-error" className="mt-1 text-xs text-[#dc2626]">
+                  {amountError}
+                </p>
               )}
             </div>
 
             <div>
-              <span className="block text-sm font-semibold text-[#1E1633] mb-1.5">
+              <span className="block text-sm font-medium text-[#1f1b16] mb-1.5">
                 Payment structure
               </span>
               <div className="grid grid-cols-2 gap-2">
@@ -308,17 +375,20 @@ export function BenefitSimulatorPage() {
                   type="button"
                   onClick={() => {
                     setPaymentStyle('lump_sum');
+                    setSupportError(null);
                     const amt = Number(benefitAmountInput);
-                    if (amt > 0) runScenarios(amt, 'lump_sum');
+                    if (Number.isFinite(amt) && amt > 0) {
+                      runScenarios(amt, 'lump_sum');
+                    }
                   }}
-                  className={`rounded-xl border px-3 py-2.5 text-left text-xs transition-colors ${
+                  className={`rounded-lg border px-3 py-2.5 text-left text-xs transition-colors duration-150 ${
                     paymentStyle === 'lump_sum'
-                      ? 'border-[#3B1F5E] bg-[#F3EEF9] text-[#3B1F5E] font-semibold'
-                      : 'border-[#D5CCE3] bg-white text-[#4B3F63] hover:bg-[#FAF8FC]'
+                      ? 'border-[#3b1f5e] bg-[#f0ebf5] text-[#1f1b16]'
+                      : 'border-[#1f1b16]/12 bg-[#fdfbf7] text-[#5e554a] hover:bg-[#efe9df]/60'
                   }`}
                 >
-                  <div className="font-semibold">Lump sum</div>
-                  <div className="text-[11px] opacity-80">
+                  <div className="font-medium text-[#1f1b16]">Lump sum</div>
+                  <div className="text-[11px] text-[#7b7266]">
                     One-time hypothetical pool
                   </div>
                 </button>
@@ -329,18 +399,26 @@ export function BenefitSimulatorPage() {
                     setPaymentStyle('monthly_support');
                     const amt = Number(benefitAmountInput);
                     const sup = Number(monthlySupportInput) || monthlyCost;
-                    if (amt > 0 && sup > 0) {
+                    if (
+                      Number.isFinite(amt) &&
+                      amt > 0 &&
+                      Number.isFinite(sup) &&
+                      sup > 0
+                    ) {
+                      setSupportError(null);
                       runScenarios(amt, 'monthly_support', sup);
                     }
                   }}
-                  className={`rounded-xl border px-3 py-2.5 text-left text-xs transition-colors ${
+                  className={`rounded-lg border px-3 py-2.5 text-left text-xs transition-colors duration-150 ${
                     paymentStyle === 'monthly_support'
-                      ? 'border-[#3B1F5E] bg-[#F3EEF9] text-[#3B1F5E] font-semibold'
-                      : 'border-[#D5CCE3] bg-white text-[#4B3F63] hover:bg-[#FAF8FC]'
+                      ? 'border-[#3b1f5e] bg-[#f0ebf5] text-[#1f1b16]'
+                      : 'border-[#1f1b16]/12 bg-[#fdfbf7] text-[#5e554a] hover:bg-[#efe9df]/60'
                   }`}
                 >
-                  <div className="font-semibold">Monthly support</div>
-                  <div className="text-[11px] opacity-80">
+                  <div className="font-medium text-[#1f1b16]">
+                    Monthly support
+                  </div>
+                  <div className="text-[11px] text-[#7b7266]">
                     Fixed monthly payout
                   </div>
                 </button>
@@ -351,7 +429,7 @@ export function BenefitSimulatorPage() {
               <div>
                 <label
                   htmlFor="monthly-support-amount"
-                  className="block text-sm font-semibold text-[#1E1633]"
+                  className="block text-sm font-medium text-[#1f1b16]"
                 >
                   Hypothetical monthly support (₹/month)
                 </label>
@@ -361,14 +439,39 @@ export function BenefitSimulatorPage() {
                   min="500"
                   step="500"
                   value={monthlySupportInput}
-                  onChange={(e) => setMonthlySupportInput(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-[#D5CCE3] bg-white px-3.5 py-2.5 text-sm text-[#1E1633] focus:border-[#3B1F5E] focus:outline-none focus:ring-2 focus:ring-[#3B1F5E]/20"
+                  onChange={(e) => {
+                    setMonthlySupportInput(e.target.value);
+                    if (supportError) setSupportError(null);
+                  }}
+                  aria-invalid={Boolean(supportError)}
+                  aria-describedby={
+                    supportError ? 'monthly-support-error' : 'monthly-support-help'
+                  }
+                  className={`font-mono-tabular mt-1.5 h-10 w-full rounded-lg border px-3.5 text-sm text-[#1f1b16] focus:outline-none focus:ring-2 ${
+                    supportError
+                      ? 'border-[#dc2626] bg-[#fef2f2] focus:ring-[#dc2626]/20'
+                      : 'border-[#1f1b16]/15 bg-[#fdfbf7] focus:border-[#3b1f5e] focus:ring-[#3b1f5e]/15'
+                  }`}
                 />
-                <p className="mt-1 text-[11px] text-[#5B526B]">
-                  Compare against estimated care cost of {formatINR(monthlyCost)}
-                  /month.
-                </p>
-              </div>
+                {supportError ? (
+                  <p
+                    id="monthly-support-error"
+                    className="mt-1 text-xs text-[#dc2626]"
+                  >
+                    {supportError}
+                  </p>
+                ) : (
+                  <p
+                    id="monthly-support-help"
+                    className="mt-1 text-xs text-[#7b7266]"
+                  >
+                    Compare against estimated care cost of{' '}
+                    <span className="font-mono-tabular">
+                      {formatINR(monthlyCost)}
+                    </span>
+                    /month.
+                  </p>
+                )}
             )}
 
             <Button
@@ -385,32 +488,26 @@ export function BenefitSimulatorPage() {
         {/* Results & comparison */}
         <div className="space-y-6 lg:col-span-7">
           {selectedScenario && (
-            <Card className="border-t-4 border-t-[#0D9488] space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <span className="text-xs font-semibold uppercase tracking-wide text-[#0B7369]">
-                    Selected hypothetical scenario
-                  </span>
-                  <h2 className="mt-1 text-2xl font-extrabold text-[#1E1633] sm:text-3xl">
-                    {formatCoverageMonths(
-                      selectedScenario.estimated_coverage_months,
-                    )}
-                  </h2>
-                  <p className="text-sm text-[#5B526B]">
-                    Estimated replacement-care duration for{' '}
-                    <strong className="text-[#1E1633]">
-                      {formatINR(selectedScenario.benefit_amount)}
-                    </strong>{' '}
-                    ({selectedScenario.payment_style === 'lump_sum'
-                      ? 'lump-sum basis'
-                      : 'monthly-support basis'}
-                    )
-                  </p>
-                </div>
-
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E8F7F5] text-[#0D9488]">
-                  <CalendarClock className="h-6 w-6" aria-hidden="true" />
-                </div>
+            <Card className="space-y-5">
+              <div>
+                <span className="text-xs font-medium text-[#3b1f5e]">
+                  Selected hypothetical scenario
+                </span>
+                <h2 className="font-mono-tabular mt-1.5 text-[28px] leading-tight font-medium text-[#1f1b16] sm:text-[32px]">
+                  {formatCoverageMonths(
+                    selectedScenario.estimated_coverage_months,
+                  )}
+                </h2>
+                <p className="mt-1 text-sm text-[#5e554a]">
+                  Estimated replacement-care duration for{' '}
+                  <span className="font-mono-tabular font-medium text-[#1f1b16]">
+                    {formatINR(selectedScenario.benefit_amount)}
+                  </span>{' '}
+                  ({selectedScenario.payment_style === 'lump_sum'
+                    ? 'lump-sum basis'
+                    : 'monthly-support basis'}
+                  )
+                </p>
               </div>
 
               {selectedScenario.estimated_coverage_months === null && (
@@ -421,15 +518,15 @@ export function BenefitSimulatorPage() {
               )}
 
               {remainingAfterHorizon !== null && (
-                <div className="rounded-xl border border-[#E6E0EE] bg-[#FAF8FC] p-4 space-y-2">
+                <div className="rounded-xl border border-[#1f1b16]/8 bg-[#f7f4ee] p-4 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <label
                       htmlFor="horizon-months"
-                      className="font-semibold text-[#1E1633]"
+                      className="font-medium text-[#1f1b16]"
                     >
-                      Illustrative remaining pool after {horizonMonths} months:
+                      Illustrative remaining pool after {horizonMonths} months
                     </label>
-                    <span className="font-bold text-[#3B1F5E] text-sm">
+                    <span className="font-mono-tabular text-sm font-medium text-[#3b1f5e]">
                       {formatINR(remainingAfterHorizon)}
                     </span>
                   </div>
@@ -440,21 +537,21 @@ export function BenefitSimulatorPage() {
                     max={36}
                     value={horizonMonths}
                     onChange={(e) => setHorizonMonths(Number(e.target.value))}
-                    className="w-full accent-[#3B1F5E]"
+                    className="w-full accent-[#3b1f5e]"
                   />
-                  <div className="flex justify-between text-[11px] text-[#5B526B]">
-                    <span>1 month</span>
-                    <span>18 months</span>
-                    <span>36 months</span>
+                  <div className="font-mono-tabular flex justify-between text-[11px] text-[#7b7266]">
+                    <span>1 mo</span>
+                    <span>18 mo</span>
+                    <span>36 mo</span>
                   </div>
                 </div>
               )}
 
-              <div className="space-y-1.5 text-xs text-[#4B3F63]">
-                <p className="font-semibold text-[#1E1633]">
-                  Scenario assumptions:
+              <div className="space-y-1.5 text-xs text-[#5e554a]">
+                <p className="font-medium text-[#1f1b16]">
+                  Scenario assumptions
                 </p>
-                <ul className="list-disc pl-5 space-y-0.5">
+                <ul className="list-disc pl-4 space-y-0.5">
                   {selectedScenario.assumptions.map((assumption, idx) => (
                     <li key={idx}>{assumption}</li>
                   ))}
@@ -466,10 +563,10 @@ export function BenefitSimulatorPage() {
           {/* Comparison chart & cards */}
           <Card className="space-y-4">
             <div>
-              <h2 className="text-lg font-bold text-[#1E1633]">
+              <h2 className="text-base font-medium text-[#1f1b16]">
                 Scenario comparison
               </h2>
-              <p className="text-xs text-[#5B526B]">
+              <p className="text-xs text-[#7b7266]">
                 Comparing illustrative hypothetical benefit amounts (in months
                 of estimated care coverage)
               </p>
@@ -482,39 +579,43 @@ export function BenefitSimulatorPage() {
               </Alert>
             ) : (
               <>
-                <div className="h-56 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
+                <div className="h-60 w-full">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                     <BarChart
                       data={chartData}
                       margin={{ top: 8, right: 16, left: 0, bottom: 8 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#EDE8F5" />
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e5dfd5" vertical={false} />
                       <XAxis
                         dataKey="label"
-                        tick={{ fill: '#4B3F63', fontSize: 12 }}
-                        axisLine={{ stroke: '#D5CCE3' }}
+                        tick={{ fill: '#7b7266', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' }}
+                        axisLine={{ stroke: 'rgba(31,27,22,0.12)' }}
+                        tickLine={false}
                       />
                       <YAxis
-                        tick={{ fill: '#4B3F63', fontSize: 12 }}
-                        axisLine={{ stroke: '#D5CCE3' }}
+                        tick={{ fill: '#7b7266', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' }}
+                        axisLine={false}
+                        tickLine={false}
                         unit=" mo"
                       />
                       <Tooltip
-                        formatter={(value: number) => [
-                          `${value.toFixed(2)} months`,
+                        formatter={(value) => [
+                          `${Number(value ?? 0).toFixed(2)} months`,
                           'Estimated coverage',
                         ]}
                         contentStyle={{
-                          borderRadius: '12px',
-                          borderColor: '#E6E0EE',
+                          backgroundColor: '#fdfbf7',
+                          borderRadius: '10px',
+                          borderColor: 'rgba(31,27,22,0.12)',
                           fontSize: '12px',
+                          color: '#1f1b16',
                         }}
                       />
-                      <Bar dataKey="months" radius={[8, 8, 0, 0]} maxBarSize={56}>
+                      <Bar dataKey="months" radius={[6, 6, 0, 0]} maxBarSize={52}>
                         {chartData.map((entry) => (
                           <Cell
                             key={entry.amount}
-                            fill={entry.isSelected ? '#C81E6E' : '#3B1F5E'}
+                            fill={entry.isSelected ? '#3b1f5e' : '#d4cdc2'}
                           />
                         ))}
                       </Bar>
@@ -534,19 +635,19 @@ export function BenefitSimulatorPage() {
                           setBenefitAmountInput(String(item.benefit_amount));
                           setSelectedScenario(item);
                         }}
-                        className={`rounded-xl border p-3 text-left transition-colors ${
+                        className={`rounded-xl border p-3.5 text-left transition-colors duration-150 ${
                           isSelected
-                            ? 'border-[#C81E6E] bg-[#FCECF3]/60'
-                            : 'border-[#E6E0EE] bg-[#FAF8FC] hover:bg-[#F3EEF9]'
+                            ? 'border-[#3b1f5e] bg-[#f0ebf5]/60'
+                            : 'border-[#1f1b16]/10 bg-[#f7f4ee] hover:bg-[#efe9df]'
                         }`}
                       >
-                        <div className="text-xs font-medium text-[#5B526B]">
+                        <div className="text-xs text-[#7b7266]">
                           Hypothetical amount
                         </div>
-                        <div className="text-base font-bold text-[#1E1633]">
+                        <div className="font-mono-tabular mt-1 text-base font-medium text-[#1f1b16]">
                           {formatINR(item.benefit_amount)}
                         </div>
-                        <div className="mt-1 text-xs font-semibold text-[#0B7369]">
+                        <div className="font-mono-tabular mt-1 text-xs font-medium text-[#3b1f5e]">
                           {formatCoverageMonths(item.estimated_coverage_months)}
                         </div>
                       </button>
@@ -558,15 +659,12 @@ export function BenefitSimulatorPage() {
           </Card>
 
           <Alert variant="info">
-            <div className="flex items-start gap-2">
-              <Info className="h-4 w-4 shrink-0 mt-0.5 hidden" aria-hidden="true" />
-              <span>
-                {selectedScenario?.disclaimer ??
-                  'This is an illustrative benefit-design scenario, not an insurance quote or recommendation.'}{' '}
-                Real product design requires expert validation, underwriting, and
-                insurer approval.
-              </span>
-            </div>
+            <span>
+              {selectedScenario?.disclaimer ??
+                'This is an illustrative benefit-design scenario, not an insurance quote or recommendation.'}{' '}
+              Real product design requires expert validation, underwriting, and
+              insurer approval.
+            </span>
           </Alert>
         </div>
       </div>
@@ -575,13 +673,13 @@ export function BenefitSimulatorPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
         <Button variant="ghost" onClick={() => setCurrentStep('dashboard')}>
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
           Back to Impact Dashboard
         </Button>
 
         <Button size="lg" onClick={() => setCurrentStep('summary')}>
           View assessment summary
-          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
         </Button>
       </div>
     </div>
