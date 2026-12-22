@@ -81,12 +81,13 @@ export function ImpactDashboardPage() {
                   variant="outline"
                   onClick={() => {
                     setUseMockApi(true);
+                    runCalculation({ useMock: true });
                   }}
                 >
                   Switch to Demo API
                 </Button>
               )}
-              <Button size="sm" variant="secondary" onClick={runCalculation}>
+              <Button size="sm" variant="secondary" onClick={() => runCalculation()}>
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 Retry
               </Button>
@@ -120,7 +121,7 @@ export function ImpactDashboardPage() {
             Edit care plan
           </Button>
           {activities.length > 0 && (
-            <Button onClick={runCalculation}>Calculate now</Button>
+            <Button onClick={() => runCalculation()}>Calculate now</Button>
           )}
         </div>
       </Card>
@@ -184,7 +185,7 @@ export function ImpactDashboardPage() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={runCalculation}
+            onClick={() => runCalculation()}
             aria-label="Recalculate replacement cost"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -238,7 +239,10 @@ export function ImpactDashboardPage() {
             <Clock className="h-4 w-4 text-[#D97706]" aria-hidden="true" />
           </div>
           <p className="mt-2 text-2xl font-extrabold text-[#1E1633] sm:text-3xl">
-            {total_hours_per_day} hrs
+            {Number.isInteger(total_hours_per_day)
+              ? total_hours_per_day
+              : Number(total_hours_per_day.toFixed(2))}{' '}
+            hrs
           </p>
           <p className="mt-1 text-xs text-[#5B526B]">
             Across {activity_count}{' '}
@@ -332,7 +336,10 @@ export function ImpactDashboardPage() {
                     tickFormatter={(v: number) => `₹${v.toLocaleString('en-IN')}`}
                   />
                   <Tooltip
-                    formatter={(value: number) => [formatINR(value), periodLabel]}
+                    formatter={(value) => [
+                      formatINR(Number(value ?? 0)),
+                      periodLabel,
+                    ]}
                     contentStyle={{
                       borderRadius: '12px',
                       borderColor: '#E6E0EE',
@@ -362,7 +369,10 @@ export function ImpactDashboardPage() {
                     ))}
                   </Pie>
                   <Tooltip
-                    formatter={(value: number) => [formatINR(value), periodLabel]}
+                    formatter={(value) => [
+                      formatINR(Number(value ?? 0)),
+                      periodLabel,
+                    ]}
                     contentStyle={{
                       borderRadius: '12px',
                       borderColor: '#E6E0EE',

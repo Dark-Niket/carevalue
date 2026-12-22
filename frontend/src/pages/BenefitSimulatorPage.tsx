@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   CalendarClock,
-  Info,
   RefreshCw,
 } from 'lucide-react';
 import {
@@ -50,22 +49,39 @@ export function BenefitSimulatorPage() {
   const [horizonMonths, setHorizonMonths] = useState<number>(6);
 
   const [amountError, setAmountError] = useState<string | null>(null);
+  const [supportError, setSupportError] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
   const [isNetworkErr, setIsNetworkErr] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [comparisonResults, setComparisonResults] = useState<
     BenefitScenarioResponse[]
   >([]);
+  const scenarioAbortRef = useRef<AbortController | null>(null);
+  const scenarioSeqRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (monthlyCost > 0) {
+      setMonthlySupportInput(String(Math.round(monthlyCost)));
+    }
+  }, [monthlyCost]);
 
   const runScenarios = useCallback(
     async (
       customAmount: number,
       style: PaymentStyle,
       monthlySupportVal?: number,
+      options?: { useMock?: boolean },
     ) => {
+      scenarioAbortRef.current?.abort();
+      const controller = new AbortController();
+      scenarioAbortRef.current = controller;
+      const seq = ++scenarioSeqRef.current;
+
       setIsLoading(true);
       setApiError(null);
       setIsNetworkErr(false);
+
+      const effectiveUseMock = options?.useMock ?? useMockApi;
 
       try {
         const mainResult = await simulateBenefitScenario(
@@ -76,7 +92,7 @@ export function BenefitSimulatorPage() {
             monthly_support_amount:
               style === 'monthly_support' ? monthlySupportVal : undefined,
           },
-          { useMock: useMockApi },
+          { useMock: effectiveUseMock, signal: controller.signal },
         );
 
         const uniqueComparisonAmounts = Array.from(
@@ -93,14 +109,23 @@ export function BenefitSimulatorPage() {
                 monthly_support_amount:
                   style === 'monthly_support' ? monthlySupportVal : undefined,
               },
-              { useMock: useMockApi },
+              { useMock: effectiveUseMock, signal: controller.signal },
             ),
           ),
         );
 
+        if (seq !== scenarioSeqRef.current) {
+          return;
+        }
         setSelectedScenario(mainResult);
         setComparisonResults(comparisons);
       } catch (err) {
+        if (
+          seq !== scenarioSeqRef.current ||
+          (err instanceof DOMException && err.name === 'AbortError')
+        ) {
+          return;
+        }
         if (err instanceof ApiClientError) {
           setApiError(err.message);
           setIsNetworkErr(err.isNetworkError);
@@ -110,7 +135,9 @@ export function BenefitSimulatorPage() {
           setApiError('Unable to simulate benefit scenarios.');
         }
       } finally {
-        setIsLoading(false);
+        if (seq === scenarioSeqRef.current) {
+          setIsLoading(false);
+        }
       }
     },
     [monthlyCost, setSelectedScenario, useMockApi],
@@ -121,38 +148,63 @@ export function BenefitSimulatorPage() {
     if (Number.isFinite(initialAmt) && initialAmt > 0) {
       runScenarios(initialAmt, paymentStyle, Number(monthlySupportInput));
     }
+    return () => {
+      scenarioAbortRef.current?.abort();
+    };
     // Run on mount or when monthlyCost / API mode changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [monthlyCost, useMockApi]);
 
+  const validateInputs = (
+    amountVal: number,
+    style: PaymentStyle,
+    supportVal: number,
+  ): boolean => {
+    let valid = true;
+    if (!Number.isFinite(amountVal) || amountVal <= 0) {
+      setAmountError('Please enter a hypothetical benefit amount greater than ₹0.');
+      valid = false;
+    } else {
+      setAmountError(null);
+    }
+
+    if (style === 'monthly_support') {
+      if (!Number.isFinite(supportVal) || supportVal <= 0) {
+        setSupportError('Monthly support amount must be greater than ₹0.');
+        valid = false;
+      } else {
+        setSupportError(null);
+      }
+    } else {
+      setSupportError(null);
+    }
+    return valid;
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const parsedAmount = Number(benefitAmountInput);
-    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-      setAmountError('Please enter a hypothetical benefit amount greater than ₹0.');
+    const parsedSupport = Number(monthlySupportInput);
+    if (!validateInputs(parsedAmount, paymentStyle, parsedSupport)) {
       return;
     }
-
-    let parsedSupport: number | undefined;
-    if (paymentStyle === 'monthly_support') {
-      parsedSupport = Number(monthlySupportInput);
-      if (!Number.isFinite(parsedSupport) || parsedSupport <= 0) {
-        setAmountError('Monthly support amount must be greater than ₹0.');
-        return;
-      }
-    }
-
-    setAmountError(null);
-    runScenarios(parsedAmount, paymentStyle, parsedSupport);
+    runScenarios(
+      parsedAmount,
+      paymentStyle,
+      paymentStyle === 'monthly_support' ? parsedSupport : undefined,
+    );
   };
 
   const handleQuickAmount = (amt: number) => {
     setBenefitAmountInput(String(amt));
-    setAmountError(null);
+    const parsedSupport = Number(monthlySupportInput);
+    if (!validateInputs(amt, paymentStyle, parsedSupport)) {
+      return;
+    }
     runScenarios(
       amt,
       paymentStyle,
-      paymentStyle === 'monthly_support' ? Number(monthlySupportInput) : undefined,
+      paymentStyle === 'monthly_support' ? parsedSupport : undefined,
     );
   };
 
@@ -210,7 +262,15 @@ export function BenefitSimulatorPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => setUseMockApi(true)}
+                  onClick={() => {
+                    setUseMockApi(true);
+                    runScenarios(
+                      Number(benefitAmountInput) || 500000,
+                      paymentStyle,
+                      Number(monthlySupportInput),
+                      { useMock: true },
+                    );
+                  }}
                 >
                   Switch to Demo API
                 </Button>
@@ -292,10 +352,18 @@ export function BenefitSimulatorPage() {
                   setBenefitAmountInput(e.target.value);
                   if (amountError) setAmountError(null);
                 }}
-                className="mt-1.5 w-full rounded-xl border border-[#D5CCE3] bg-white px-3.5 py-2.5 text-sm text-[#1E1633] focus:border-[#3B1F5E] focus:outline-none focus:ring-2 focus:ring-[#3B1F5E]/20"
+                aria-invalid={Boolean(amountError)}
+                aria-describedby={amountError ? 'benefit-amount-error' : undefined}
+                className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm text-[#1E1633] focus:outline-none focus:ring-2 ${
+                  amountError
+                    ? 'border-[#DC2626] bg-[#FEF2F2] focus:ring-[#DC2626]/20'
+                    : 'border-[#D5CCE3] bg-white focus:border-[#3B1F5E] focus:ring-[#3B1F5E]/20'
+                }`}
               />
               {amountError && (
-                <p className="mt-1 text-xs text-[#DC2626]">{amountError}</p>
+                <p id="benefit-amount-error" className="mt-1 text-xs text-[#DC2626]">
+                  {amountError}
+                </p>
               )}
             </div>
 
@@ -308,8 +376,11 @@ export function BenefitSimulatorPage() {
                   type="button"
                   onClick={() => {
                     setPaymentStyle('lump_sum');
+                    setSupportError(null);
                     const amt = Number(benefitAmountInput);
-                    if (amt > 0) runScenarios(amt, 'lump_sum');
+                    if (Number.isFinite(amt) && amt > 0) {
+                      runScenarios(amt, 'lump_sum');
+                    }
                   }}
                   className={`rounded-xl border px-3 py-2.5 text-left text-xs transition-colors ${
                     paymentStyle === 'lump_sum'
@@ -329,7 +400,13 @@ export function BenefitSimulatorPage() {
                     setPaymentStyle('monthly_support');
                     const amt = Number(benefitAmountInput);
                     const sup = Number(monthlySupportInput) || monthlyCost;
-                    if (amt > 0 && sup > 0) {
+                    if (
+                      Number.isFinite(amt) &&
+                      amt > 0 &&
+                      Number.isFinite(sup) &&
+                      sup > 0
+                    ) {
+                      setSupportError(null);
                       runScenarios(amt, 'monthly_support', sup);
                     }
                   }}
@@ -361,13 +438,36 @@ export function BenefitSimulatorPage() {
                   min="500"
                   step="500"
                   value={monthlySupportInput}
-                  onChange={(e) => setMonthlySupportInput(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-[#D5CCE3] bg-white px-3.5 py-2.5 text-sm text-[#1E1633] focus:border-[#3B1F5E] focus:outline-none focus:ring-2 focus:ring-[#3B1F5E]/20"
+                  onChange={(e) => {
+                    setMonthlySupportInput(e.target.value);
+                    if (supportError) setSupportError(null);
+                  }}
+                  aria-invalid={Boolean(supportError)}
+                  aria-describedby={
+                    supportError ? 'monthly-support-error' : 'monthly-support-help'
+                  }
+                  className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm text-[#1E1633] focus:outline-none focus:ring-2 ${
+                    supportError
+                      ? 'border-[#DC2626] bg-[#FEF2F2] focus:ring-[#DC2626]/20'
+                      : 'border-[#D5CCE3] bg-white focus:border-[#3B1F5E] focus:ring-[#3B1F5E]/20'
+                  }`}
                 />
-                <p className="mt-1 text-[11px] text-[#5B526B]">
-                  Compare against estimated care cost of {formatINR(monthlyCost)}
-                  /month.
-                </p>
+                {supportError ? (
+                  <p
+                    id="monthly-support-error"
+                    className="mt-1 text-xs text-[#DC2626]"
+                  >
+                    {supportError}
+                  </p>
+                ) : (
+                  <p
+                    id="monthly-support-help"
+                    className="mt-1 text-[11px] text-[#5B526B]"
+                  >
+                    Compare against estimated care cost of {formatINR(monthlyCost)}
+                    /month.
+                  </p>
+                )}
               </div>
             )}
 
@@ -500,8 +600,8 @@ export function BenefitSimulatorPage() {
                         unit=" mo"
                       />
                       <Tooltip
-                        formatter={(value: number) => [
-                          `${value.toFixed(2)} months`,
+                        formatter={(value) => [
+                          `${Number(value ?? 0).toFixed(2)} months`,
                           'Estimated coverage',
                         ]}
                         contentStyle={{
@@ -558,15 +658,12 @@ export function BenefitSimulatorPage() {
           </Card>
 
           <Alert variant="info">
-            <div className="flex items-start gap-2">
-              <Info className="h-4 w-4 shrink-0 mt-0.5 hidden" aria-hidden="true" />
-              <span>
-                {selectedScenario?.disclaimer ??
-                  'This is an illustrative benefit-design scenario, not an insurance quote or recommendation.'}{' '}
-                Real product design requires expert validation, underwriting, and
-                insurer approval.
-              </span>
-            </div>
+            <span>
+              {selectedScenario?.disclaimer ??
+                'This is an illustrative benefit-design scenario, not an insurance quote or recommendation.'}{' '}
+              Real product design requires expert validation, underwriting, and
+              insurer approval.
+            </span>
           </Alert>
         </div>
       </div>

@@ -1,10 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Clock,
   Edit3,
-  Info,
   Plus,
   Sparkles,
   Trash2,
@@ -39,10 +38,13 @@ export function CareMapperPage() {
     setCurrentStep,
   } = useCareWeave();
 
-  const getSuggestedRate = (cat: CareCategory): number => {
-    const found = rates.find((r) => r.category === cat);
-    return found ? found.rate_per_hour : 100;
-  };
+  const getSuggestedRate = useCallback(
+    (cat: CareCategory): number => {
+      const found = rates.find((r) => r.category === cat);
+      return found ? found.rate_per_hour : 100;
+    },
+    [rates],
+  );
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [category, setCategory] = useState<CareCategory>('childcare');
@@ -51,8 +53,15 @@ export function CareMapperPage() {
   const [rateInput, setRateInput] = useState<string>(
     String(getSuggestedRate('childcare')),
   );
+  const [rateEdited, setRateEdited] = useState<boolean>(false);
   const [notes, setNotes] = useState<string>('');
   const [errors, setErrors] = useState<ActivityFormErrors>({});
+
+  useEffect(() => {
+    if (!editingId && !rateEdited) {
+      setRateInput(String(getSuggestedRate(category)));
+    }
+  }, [category, editingId, getSuggestedRate, rateEdited]);
 
   const totalHoursPerDay = useMemo(
     () => activities.reduce((sum, item) => sum + item.hours_per_day, 0),
@@ -63,6 +72,7 @@ export function CareMapperPage() {
     setCategory(nextCategory);
     if (!editingId) {
       setRateInput(String(getSuggestedRate(nextCategory)));
+      setRateEdited(false);
     }
   };
 
@@ -72,6 +82,7 @@ export function CareMapperPage() {
     setLabel('');
     setHoursInput('2');
     setRateInput(String(getSuggestedRate('childcare')));
+    setRateEdited(false);
     setNotes('');
     setErrors({});
   };
@@ -82,6 +93,7 @@ export function CareMapperPage() {
     setLabel(activity.label);
     setHoursInput(String(activity.hours_per_day));
     setRateInput(String(activity.rate_per_hour));
+    setRateEdited(true);
     setNotes(activity.notes ?? '');
     setErrors({});
   };
@@ -169,6 +181,10 @@ export function CareMapperPage() {
 
   const handleUseDemoAndRetry = async () => {
     setUseMockApi(true);
+    const result = await runCalculation({ useMock: true });
+    if (result) {
+      setCurrentStep('dashboard');
+    }
   };
 
   return (
@@ -330,6 +346,7 @@ export function CareMapperPage() {
                   value={rateInput}
                   onChange={(e) => {
                     setRateInput(e.target.value);
+                    setRateEdited(true);
                     if (errors.rate) setErrors({ ...errors, rate: undefined });
                   }}
                   aria-invalid={Boolean(errors.rate)}
@@ -482,14 +499,11 @@ export function CareMapperPage() {
           </Card>
 
           <Alert variant="info">
-            <div className="flex items-start gap-2">
-              <Info className="h-4 w-4 shrink-0 mt-0.5 hidden" aria-hidden="true" />
-              <span>
-                Activity hours represent <strong>replacement-service hours</strong>{' '}
-                and may overlap (for example, supervising children while cooking).
-                Total hours may exceed 24 when multiple services are mapped.
-              </span>
-            </div>
+            <span>
+              Activity hours represent <strong>replacement-service hours</strong>{' '}
+              and may overlap (for example, supervising children while cooking).
+              Total hours may exceed 24 when multiple services are mapped.
+            </span>
           </Alert>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">

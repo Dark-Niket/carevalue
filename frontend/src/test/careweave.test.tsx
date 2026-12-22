@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { SAMPLE_ACTIVITIES, SAMPLE_HOUSEHOLD } from '../data/sampleData';
+import { ApiClientError, calculateReplacementCosts } from '../services/api';
 import {
   mockCalculateBenefitScenario,
   mockCalculateCosts,
@@ -52,6 +53,73 @@ describe('CareWeave calculation & formatting contracts', () => {
     });
     expect(zeroRes.estimated_coverage_months).toBeNull();
     expect(zeroRes.explanation).toBeTruthy();
+  });
+
+  it('calculates monthly_support benefit coverage and handles invalid monthly support safely', async () => {
+    const res = await mockCalculateBenefitScenario({
+      estimated_monthly_replacement_cost: 32700,
+      benefit_amount: 500000,
+      payment_style: 'monthly_support',
+      monthly_support_amount: 25000,
+    });
+    expect(res.estimated_coverage_months).toBe(20);
+
+    const zeroSupport = await mockCalculateBenefitScenario({
+      estimated_monthly_replacement_cost: 32700,
+      benefit_amount: 500000,
+      payment_style: 'monthly_support',
+      monthly_support_amount: 0,
+    });
+    expect(zeroSupport.estimated_coverage_months).toBeNull();
+    expect(zeroSupport.explanation).toBeTruthy();
+  });
+});
+
+describe('API client error handling', () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it('parses JSON detail on HTTP error and marks network failures', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ detail: 'Invalid care activity' }), {
+        status: 422,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await expect(
+      calculateReplacementCosts(
+        {
+          household: { display_name: 'Test', dependants: 1 },
+          care_activities: [],
+        },
+        { useMock: false },
+      ),
+    ).rejects.toMatchObject({
+      name: 'ApiClientError',
+      message: 'Invalid care activity',
+      status: 422,
+      isNetworkError: false,
+    } satisfies Partial<ApiClientError>);
+
+    globalThis.fetch = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    await expect(
+      calculateReplacementCosts(
+        {
+          household: { display_name: 'Test', dependants: 1 },
+          care_activities: [],
+        },
+        { useMock: false },
+      ),
+    ).rejects.toMatchObject({
+      name: 'ApiClientError',
+      isNetworkError: true,
+    } satisfies Partial<ApiClientError>);
   });
 });
 
@@ -118,5 +186,88 @@ describe('CareWeave end-to-end UI journey', () => {
     expect(
       screen.getByText(/Important methodology & prototype safeguards/i),
     ).toBeInTheDocument();
+  });
+
+  it('validates household setup, invalidates stale results on activity removal, and validates monthly_support input', async () => {
+    render(<App />);
+
+    // Switch to Demo API mode
+    fireEvent.click(screen.getByRole('button', { name: /Live API|Demo API/i }));
+
+    // Go to Household Setup and test dependants validation
+    fireEvent.click(
+      screen.getByRole('button', { name: /Start household assessment/i }),
+    );
+    const dependantsInput = screen.getByLabelText(/Number of dependants/i);
+    fireEvent.change(dependantsInput, { target: { value: '35' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Continue to Care Mapper/i }),
+    );
+    expect(
+      screen.getByText(/whole number of dependants between 0 and 30/i),
+    ).toBeInTheDocument();
+
+    // Load sample household from Care Mapper
+    fireEvent.click(
+      screen.getByRole('button', { name: /Use sample household/i }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /Calculate replacement cost/i }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Replacement-cost impact dashboard/i),
+      ).toBeInTheDocument();
+    });
+
+    // Summary stepper button is enabled after calculation
+    const summaryStepBtn = screen.getByRole('button', { name: /Summary/i });
+    expect(summaryStepBtn).toBeEnabled();
+
+    // Go back to Care Mapper and remove an activity -> stale calculationResult is cleared
+    fireEvent.click(
+      screen.getAllByRole('button', { name: /Edit care plan/i })[0],
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /Remove Child supervision/i }),
+    );
+    expect(
+      screen.getByText(/Household care activities \(2\)/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Summary/i })).toBeDisabled();
+
+    // Recalculate and open Benefit Simulator
+    fireEvent.click(
+      screen.getByRole('button', { name: /Calculate replacement cost/i }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Replacement-cost impact dashboard/i),
+      ).toBeInTheDocument();
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Explore benefit scenarios/i }),
+    );
+
+    // Switch to monthly_support and test inline validation on #monthly-support-amount
+    fireEvent.click(
+      screen.getByRole('button', { name: /Monthly support/i }),
+    );
+    const submitBtn = screen.getByRole('button', {
+      name: /Simulate coverage duration/i,
+    });
+    await waitFor(() => {
+      expect(submitBtn).toBeEnabled();
+    });
+    const monthlySupportInput = screen.getByLabelText(
+      /Hypothetical monthly support/i,
+    );
+    fireEvent.change(monthlySupportInput, { target: { value: '0' } });
+    fireEvent.click(submitBtn);
+    expect(
+      screen.getByText(/Monthly support amount must be greater than ₹0/i),
+    ).toBeInTheDocument();
+    expect(monthlySupportInput).toHaveAttribute('aria-invalid', 'true');
   });
 });
