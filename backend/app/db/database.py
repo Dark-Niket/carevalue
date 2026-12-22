@@ -199,3 +199,167 @@ def save_benefit_scenario(
         )
 
     return scenario_id
+
+
+def _clean_db_number(value: float) -> int | float:
+    return int(value) if float(value).is_integer() else float(value)
+
+
+def list_assessments(db_path: Path, limit: int = 20) -> list[dict]:
+    """Return recent persisted assessment summaries ordered newest first."""
+    with get_connection(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT
+                a.id,
+                a.household_id,
+                h.display_name,
+                h.dependants,
+                a.created_at,
+                a.currency,
+                a.daily_total,
+                a.monthly_total,
+                a.annual_total,
+                a.total_hours_per_day,
+                a.activity_count
+            FROM assessments a
+            JOIN households h ON h.id = a.household_id
+            ORDER BY a.created_at DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+
+    return [
+        {
+            "id": row["id"],
+            "household_id": row["household_id"],
+            "display_name": row["display_name"],
+            "dependants": row["dependants"],
+            "created_at": row["created_at"],
+            "currency": row["currency"],
+            "daily_total": _clean_db_number(row["daily_total"]),
+            "monthly_total": _clean_db_number(row["monthly_total"]),
+            "annual_total": _clean_db_number(row["annual_total"]),
+            "total_hours_per_day": _clean_db_number(row["total_hours_per_day"]),
+            "activity_count": row["activity_count"],
+        }
+        for row in rows
+    ]
+
+
+def get_assessment_by_id(db_path: Path, assessment_id: str) -> Optional[dict]:
+    """Return a full persisted assessment by ID, or None if not found."""
+    with get_connection(db_path) as conn:
+        row = conn.execute(
+            """
+            SELECT
+                a.id,
+                a.household_id,
+                h.display_name,
+                h.dependants,
+                a.created_at,
+                a.currency,
+                a.daily_total,
+                a.monthly_total,
+                a.annual_total,
+                a.total_hours_per_day,
+                a.activity_count,
+                a.snapshot_json
+            FROM assessments a
+            JOIN households h ON h.id = a.household_id
+            WHERE a.id = ?
+            """,
+            (assessment_id,),
+        ).fetchone()
+
+    if row is None:
+        return None
+
+    return {
+        "id": row["id"],
+        "household_id": row["household_id"],
+        "display_name": row["display_name"],
+        "dependants": row["dependants"],
+        "created_at": row["created_at"],
+        "currency": row["currency"],
+        "daily_total": _clean_db_number(row["daily_total"]),
+        "monthly_total": _clean_db_number(row["monthly_total"]),
+        "annual_total": _clean_db_number(row["annual_total"]),
+        "total_hours_per_day": _clean_db_number(row["total_hours_per_day"]),
+        "activity_count": row["activity_count"],
+        "calculation": json.loads(row["snapshot_json"]),
+    }
+
+
+def list_benefit_scenarios(db_path: Path, limit: int = 20) -> list[dict]:
+    """Return recent persisted benefit scenarios ordered newest first."""
+    with get_connection(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT
+                id,
+                assessment_id,
+                benefit_amount,
+                estimated_monthly_replacement_cost,
+                payment_style,
+                estimated_coverage_months,
+                created_at
+            FROM benefit_scenarios
+            ORDER BY created_at DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+
+    return [
+        {
+            "id": row["id"],
+            "assessment_id": row["assessment_id"],
+            "benefit_amount": _clean_db_number(row["benefit_amount"]),
+            "estimated_monthly_replacement_cost": _clean_db_number(
+                row["estimated_monthly_replacement_cost"]
+            ),
+            "payment_style": row["payment_style"],
+            "estimated_coverage_months": row["estimated_coverage_months"],
+            "created_at": row["created_at"],
+        }
+        for row in rows
+    ]
+
+
+def get_benefit_scenario_by_id(
+    db_path: Path, scenario_id: str
+) -> Optional[dict]:
+    """Return a persisted benefit scenario by ID, or None if not found."""
+    with get_connection(db_path) as conn:
+        row = conn.execute(
+            """
+            SELECT
+                id,
+                assessment_id,
+                benefit_amount,
+                estimated_monthly_replacement_cost,
+                payment_style,
+                estimated_coverage_months,
+                created_at
+            FROM benefit_scenarios
+            WHERE id = ?
+            """,
+            (scenario_id,),
+        ).fetchone()
+
+    if row is None:
+        return None
+
+    return {
+        "id": row["id"],
+        "assessment_id": row["assessment_id"],
+        "benefit_amount": _clean_db_number(row["benefit_amount"]),
+        "estimated_monthly_replacement_cost": _clean_db_number(
+            row["estimated_monthly_replacement_cost"]
+        ),
+        "payment_style": row["payment_style"],
+        "estimated_coverage_months": row["estimated_coverage_months"],
+        "created_at": row["created_at"],
+    }

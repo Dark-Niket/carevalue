@@ -7,7 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import benefits, calculate, health, rates
+from app.api.routes import assessments, benefits, calculate, health, rates
 from app.core.config import get_settings
 from app.db.database import init_db
 
@@ -61,6 +61,7 @@ def create_app() -> FastAPI:
     application.include_router(health.router)
     application.include_router(rates.router, prefix=settings.api_v1_prefix)
     application.include_router(calculate.router, prefix=settings.api_v1_prefix)
+    application.include_router(assessments.router, prefix=settings.api_v1_prefix)
     application.include_router(benefits.router, prefix=settings.api_v1_prefix)
 
     return application

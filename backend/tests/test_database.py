@@ -4,8 +4,12 @@ from decimal import Decimal
 from pathlib import Path
 
 from app.db.database import (
+    get_assessment_by_id,
+    get_benefit_scenario_by_id,
     get_connection,
     init_db,
+    list_assessments,
+    list_benefit_scenarios,
     save_assessment_snapshot,
     save_benefit_scenario,
 )
@@ -63,3 +67,22 @@ def test_sqlite_init_and_snapshot_persistence(tmp_path: Path) -> None:
     assert len(scenarios) == 1
     assert scenarios[0]["id"] == scenario_id
     assert scenarios[0]["assessment_id"] == assessment_id
+
+    listed_assessments = list_assessments(db_path)
+    assert len(listed_assessments) == 1
+    assert listed_assessments[0]["id"] == assessment_id
+    assert listed_assessments[0]["daily_total"] == 400
+
+    fetched_assessment = get_assessment_by_id(db_path, assessment_id)
+    assert fetched_assessment is not None
+    assert fetched_assessment["calculation"]["totals"]["daily"] == 400
+    assert get_assessment_by_id(db_path, "missing-id") is None
+
+    listed_scenarios = list_benefit_scenarios(db_path)
+    assert len(listed_scenarios) == 1
+    assert listed_scenarios[0]["id"] == scenario_id
+
+    fetched_scenario = get_benefit_scenario_by_id(db_path, scenario_id)
+    assert fetched_scenario is not None
+    assert fetched_scenario["benefit_amount"] == 300000
+    assert get_benefit_scenario_by_id(db_path, "missing-id") is None

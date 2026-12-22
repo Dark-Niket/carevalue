@@ -186,3 +186,37 @@ class BenefitScenarioResponse(BaseModel):
     assumptions: list[str]
     disclaimer: str
     explanation: Optional[str] = None
+
+
+class AssessmentSummaryItem(BaseModel):
+    """Summary of a persisted replacement-cost assessment."""
+
+    id: str
+    household_id: str
+    display_name: str
+    dependants: int
+    created_at: str
+    currency: str
+    daily_total: NumberOut
+    monthly_total: NumberOut
+    annual_total: NumberOut
+    total_hours_per_day: NumberOut
+    activity_count: int
+
+
+class AssessmentDetailResponse(AssessmentSummaryItem):
+    """Full persisted assessment including the calculation snapshot."""
+
+    calculation: CalculateResponse
+
+
+class BenefitScenarioRecord(BaseModel):
+    """Persisted hypothetical benefit-scenario record."""
+
+    id: str
+    assessment_id: Optional[str] = None
+    benefit_amount: NumberOut
+    estimated_monthly_replacement_cost: NumberOut
+    payment_style: PaymentStyle
+    estimated_coverage_months: Optional[float] = None
+    created_at: str

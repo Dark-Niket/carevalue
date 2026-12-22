@@ -222,3 +222,81 @@ def test_cors_allows_local_vite_origin(
     )
     assert res.status_code == 200
     assert res.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+
+def test_get_persisted_assessments_and_scenarios_endpoints(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify GET endpoints return persisted assessments/scenarios and 404 when missing."""
+    db_path = tmp_path / "history_test.db"
+    monkeypatch.setenv("CAREWEAVE_DB_PATH", str(db_path))
+    init_db(db_path)
+    app = create_app()
+
+    async def _run() -> None:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://testserver"
+        ) as client:
+            calc_res = await client.post(
+                "/api/v1/calculate",
+                json={
+                    "household": {"display_name": "History Test", "dependants": 2},
+                    "care_activities": [
+                        {
+                            "id": "a1",
+                            "category": "childcare",
+                            "label": "Supervision",
+                            "hours_per_day": 4,
+                            "rate_per_hour": 100,
+                            "rate_source": "illustrative_sample",
+                        }
+                    ],
+                },
+            )
+            assert calc_res.status_code == 200
+
+            list_res = await client.get("/api/v1/assessments")
+            assert list_res.status_code == 200
+            items = list_res.json()
+            assert len(items) == 1
+            assessment_id = items[0]["id"]
+            assert items[0]["display_name"] == "History Test"
+            assert items[0]["daily_total"] == 400
+
+            detail_res = await client.get(f"/api/v1/assessments/{assessment_id}")
+            assert detail_res.status_code == 200
+            assert detail_res.json()["calculation"]["totals"]["daily"] == 400
+
+            missing_assessment = await client.get("/api/v1/assessments/does-not-exist")
+            assert missing_assessment.status_code == 404
+            assert missing_assessment.json() == {"detail": "Assessment not found."}
+
+            ben_res = await client.post(
+                "/api/v1/benefit-scenarios",
+                json={
+                    "estimated_monthly_replacement_cost": 12000,
+                    "benefit_amount": 300000,
+                    "payment_style": "lump_sum",
+                },
+            )
+            assert ben_res.status_code == 200
+
+            ben_list = await client.get("/api/v1/benefit-scenarios")
+            assert ben_list.status_code == 200
+            scenarios = ben_list.json()
+            assert len(scenarios) == 1
+            scenario_id = scenarios[0]["id"]
+            assert scenarios[0]["estimated_coverage_months"] == 25.0
+
+            ben_detail = await client.get(f"/api/v1/benefit-scenarios/{scenario_id}")
+            assert ben_detail.status_code == 200
+            assert ben_detail.json()["benefit_amount"] == 300000
+
+            missing_scenario = await client.get(
+                "/api/v1/benefit-scenarios/does-not-exist"
+            )
+            assert missing_scenario.status_code == 404
+            assert missing_scenario.json() == {"detail": "Benefit scenario not found."}
+
+    asyncio.run(_run())
